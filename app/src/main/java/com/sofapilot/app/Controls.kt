@@ -26,6 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -605,5 +607,30 @@ fun Labeled(label: String, content: @Composable () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         content()
         Text(label, color = Palette.TextDim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** A labelled on/off switch: thumb slides right and the track turns green when on. */
+@Composable
+fun LabeledSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = Palette.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = Palette.Green,
+                checkedBorderColor = Palette.Green,
+                uncheckedThumbColor = Palette.TextDim,
+                uncheckedTrackColor = Palette.ButtonBottom,
+                uncheckedBorderColor = Palette.TextDim,
+            ),
+        )
     }
 }

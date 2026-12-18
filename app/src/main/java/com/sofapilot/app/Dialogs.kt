@@ -102,11 +102,7 @@ internal fun SceneDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
 
-                FilterChip(
-                    selected = pullDown,
-                    onClick = { pullDown = !pullDown },
-                    label = { Text("Use for the pull-down tile") },
-                )
+                LabeledSwitch("Use for the pull-down tile", pullDown) { pullDown = it }
             }
         },
         confirmButton = {
