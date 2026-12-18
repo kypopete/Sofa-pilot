@@ -11,7 +11,7 @@ Nothing about your home is in the code. IP addresses, the TV's MAC and its pairi
 
 ## Getting the APK
 
-Every push to `main` builds an APK on GitHub Actions. Open the **Actions** tab, pick the latest run, and download **SofaPilot-apk** at the bottom. Unzip it and install `SofaPilot.apk` on your phone (allow installs from unknown sources when asked).
+Every push to `main` builds an APK and publishes it under **Releases**. Install the latest `SofaPilot.apk` once; after that the app updates itself (Settings → App updates).
 
 ## First run
 
