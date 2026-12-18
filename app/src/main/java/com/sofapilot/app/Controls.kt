@@ -98,6 +98,7 @@ fun PressSurface(
     repeatWhileHeld: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     description: String? = null,
+    flat: Boolean = false, // no raised look; just a soft glow when pressed (for buttons inside the glass slider)
     content: @Composable BoxScope.() -> Unit,
 ) {
     val haptics = LocalHaptics.current
@@ -118,13 +119,17 @@ fun PressSurface(
                 scaleY = s
                 alpha = if (enabled) 1f else 0.4f
             }
-            .shadow((1f + 9f * (1f - depth)).dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
-            .clip(shape)
-            .background(Brush.verticalGradient(listOf(lerp(top, bottom, depth), lerp(bottom, top, depth * 0.6f))))
-            .border(
-                1.dp,
-                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.12f * (1f - depth)), Color.Transparent)),
-                shape,
+            .then(
+                if (flat) Modifier.clip(shape).background(Color.White.copy(alpha = 0.14f * depth))
+                else Modifier
+                    .shadow((1f + 9f * (1f - depth)).dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                    .clip(shape)
+                    .background(Brush.verticalGradient(listOf(lerp(top, bottom, depth), lerp(bottom, top, depth * 0.6f))))
+                    .border(
+                        1.dp,
+                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.12f * (1f - depth)), Color.Transparent)),
+                        shape,
+                    ),
             )
             .then(
                 if (!enabled) Modifier
@@ -510,7 +515,7 @@ fun GlassVolumeSlider(
     ) {
         PressSurface(
             onClick = onStepDown, modifier = Modifier.size(52.dp), repeatWhileHeld = true,
-            enabled = enabled, top = Color.Transparent, bottom = Color.Transparent, description = "Volume down",
+            enabled = enabled, flat = true, description = "Volume down",
         ) { Icon(SofaIcons.VolumeDown, null, tint = Palette.Text, modifier = Modifier.size(24.dp)) }
 
         Box(
@@ -575,7 +580,7 @@ fun GlassVolumeSlider(
 
         PressSurface(
             onClick = onStepUp, modifier = Modifier.size(52.dp), repeatWhileHeld = true,
-            enabled = enabled, top = Color.Transparent, bottom = Color.Transparent, description = "Volume up",
+            enabled = enabled, flat = true, description = "Volume up",
         ) { Icon(SofaIcons.VolumeUp, null, tint = Palette.Text, modifier = Modifier.size(24.dp)) }
     }
 }
