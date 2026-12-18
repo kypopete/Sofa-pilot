@@ -15,8 +15,8 @@ Every push to `main` builds an APK on GitHub Actions. Open the **Actions** tab, 
 
 ## First run
 
-1. Find the TV's and the Denon's IP addresses in your router's device list. Giving them fixed (reserved) addresses in the router stops them changing.
-2. Open Sofa Pilot, enter both in **Settings**.
+1. Open Sofa Pilot, go to **Settings** and tap **Find on network**. It looks for the TV and the Denon and fills in their addresses. If it misses one, type the address from your router's device list.
+2. Reserve both addresses in your router (DHCP reservation by MAC address) so they never change.
 3. With the TV on, the TV shows a pairing prompt. Accept it once.
 4. The TV's MAC address fills in automatically, so **TV on** works next time.
 

@@ -246,10 +246,15 @@ fun RemoteScreen(vm: RemoteViewModel) {
     }
 
     if (showSettings) {
+        val scanning by vm.scanning.collectAsState()
+        val found by vm.found.collectAsState()
         SettingsDialog(
             tvIp = vm.prefs.tvIp,
             denonIp = vm.prefs.denonIp,
             tvMac = vm.prefs.tvMacs,
+            scanning = scanning,
+            found = found,
+            onScan = { vm.findDevices() },
             onDismiss = { showSettings = false },
             onSave = { t, d, m ->
                 vm.saveSettings(t, d, m)
@@ -449,21 +454,57 @@ private fun SettingsDialog(
     tvIp: String,
     denonIp: String,
     tvMac: String,
+    scanning: Boolean,
+    found: List<Discovery.Found>?,
+    onScan: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, String, String) -> Unit,
 ) {
     var t by remember { mutableStateOf(tvIp) }
     var d by remember { mutableStateOf(denonIp) }
     var m by remember { mutableStateOf(tvMac) }
+
+    // When a scan finishes, fill in any empty box that has exactly one match.
+    LaunchedEffect(found) {
+        val list = found ?: return@LaunchedEffect
+        list.filter { it.kind == Discovery.Kind.Tv }.singleOrNull()?.let { if (t.isBlank()) t = it.ip }
+        list.filter { it.kind == Discovery.Kind.Denon }.singleOrNull()?.let { if (d.isBlank()) d = it.ip }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Settings") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(
-                    "Find these in your router's device list. Saved on this phone only.",
+                    "Tap Find, or type the addresses from your router's device list. Saved on this phone only.",
                     style = MaterialTheme.typography.bodySmall,
                 )
+                FilledTonalButton(onClick = onScan, enabled = !scanning, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (scanning) "Searching…" else "Find on network")
+                }
+                if (found != null && !scanning) {
+                    if (found.isEmpty()) {
+                        Text(
+                            "Nothing found. Check the phone is on the same Wi-Fi and both boxes are on or set to stay on the network.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    found.forEach { f ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(f.name, style = MaterialTheme.typography.bodyMedium)
+                                Text(f.ip, style = MaterialTheme.typography.bodySmall)
+                            }
+                            TextButton(onClick = {
+                                if (f.kind == Discovery.Kind.Tv) t = f.ip else d = f.ip
+                            }) { Text(if (f.kind == Discovery.Kind.Tv) "Use as TV" else "Use as Denon") }
+                        }
+                    }
+                }
                 OutlinedTextField(
                     t, { t = it }, label = { Text("LG TV IP address") }, singleLine = true,
                     placeholder = { Text("192.168.1.50") },

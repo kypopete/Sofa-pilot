@@ -33,6 +33,19 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         denon.powerOff()
     }
 
+    private val discovery = Discovery(app)
+    val scanning = MutableStateFlow(false)
+    val found = MutableStateFlow<List<Discovery.Found>?>(null)
+
+    fun findDevices() {
+        if (scanning.value) return
+        scanning.value = true
+        viewModelScope.launch {
+            found.value = runCatching { discovery.scan() }.getOrDefault(emptyList())
+            scanning.value = false
+        }
+    }
+
     val scenes = MutableStateFlow(Scene.listFromJson(prefs.scenesJson))
 
     fun saveScene(scene: Scene, replacing: Scene?) {
