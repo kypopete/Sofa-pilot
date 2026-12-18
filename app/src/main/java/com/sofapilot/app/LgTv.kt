@@ -3,6 +3,7 @@ package com.sofapilot.app
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -98,21 +99,15 @@ class LgTv(
         scope.launch(Dispatchers.IO) { wake() }
     }
 
-    /** Turn the TV on if needed, wait until it's connected, then run [action]. */
-    fun whenOn(action: LgTv.() -> Unit) {
-        scope.launch(Dispatchers.IO) {
-            if (state.value != State.Connected) {
-                val waking = launch { wake() }
-                val ok = withTimeoutOrNull(40_000) { state.first { it == State.Connected } }
-                waking.cancel()
-                if (ok == null) {
-                    message.value = "TV didn't come on in time"
-                    return@launch
-                }
-                delay(2000) // let webOS finish starting before switching inputs
-            }
-            action()
-        }
+    /** Turns the TV on if needed and waits until it's connected. False if it never came on. */
+    suspend fun ensureOn(timeoutMs: Long = 40_000): Boolean = coroutineScope {
+        if (state.value == State.Connected) return@coroutineScope true
+        val waking = launch(Dispatchers.IO) { wake() }
+        val ok = withTimeoutOrNull(timeoutMs) { state.first { it == State.Connected } } != null
+        waking.cancel()
+        if (ok) delay(2000) // let webOS finish starting before switching inputs
+        else message.value = "TV didn't come on in time"
+        ok
     }
 
     private suspend fun wake() {

@@ -3,18 +3,23 @@ package com.sofapilot.app
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
-class RemoteViewModel(app: Application) : AndroidViewModel(app) {
-    val prefs = Prefs(app)
-    val tv = LgTv(app, prefs, viewModelScope)
-    val denon = Denon(prefs, viewModelScope)
+class RemoteViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as SofaApp
+    val prefs = app.prefs
+    val tv = app.tv
+    val denon = app.denon
 
     fun connectAll() {
         if (prefs.tvIp.isNotBlank()) tv.connect()
         if (prefs.denonIp.isNotBlank()) denon.connect()
+    }
+
+    fun disconnectAll() {
+        tv.disconnect()
+        denon.disconnect()
     }
 
     fun reconnectAll() {
@@ -33,7 +38,9 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         denon.powerOff()
     }
 
-    private val discovery = Discovery(app)
+    // ---- Network discovery ----
+
+    private val discovery = Discovery(application)
     val scanning = MutableStateFlow(false)
     val found = MutableStateFlow<List<Discovery.Found>?>(null)
 
@@ -46,36 +53,35 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    val scenes = MutableStateFlow(Scene.listFromJson(prefs.scenesJson))
+    // ---- Scenes ----
+
+    val scenes = MutableStateFlow(app.scenes())
 
     fun saveScene(scene: Scene, replacing: Scene?) {
         val list = scenes.value.toMutableList()
         val i = if (replacing != null) list.indexOf(replacing) else -1
         if (i >= 0) list[i] = scene else list.add(scene)
+        storeScenes(list)
+        // Keep home-screen tiles pointing at a renamed scene.
+        if (replacing != null && replacing.name != scene.name) prefs.renameWidgetScene(replacing.name, scene.name)
+        SceneWidget.updateAll(app)
+    }
+
+    fun deleteScene(scene: Scene) {
+        storeScenes(scenes.value - scene)
+        SceneWidget.updateAll(app)
+    }
+
+    private fun storeScenes(list: List<Scene>) {
         scenes.value = list
         prefs.scenesJson = Scene.listToJson(list)
     }
 
-    fun deleteScene(scene: Scene) {
-        scenes.value = scenes.value - scene
-        prefs.scenesJson = Scene.listToJson(scenes.value)
+    fun runScene(s: Scene) {
+        app.scope.launch { app.runScene(s) }
     }
 
-    /** Power both on and switch each to the scene's input. */
-    fun runScene(s: Scene) {
-        denon.powerOn()
-        viewModelScope.launch {
-            delay(1500) // Denons ignore commands for a moment after waking
-            if (s.denonCode.isNotEmpty()) denon.selectSource(s.denonCode)
-            s.volume?.let { delay(300); denon.setVolume(it) }
-        }
-        tv.whenOn {
-            when (s.tvKind) {
-                "input" -> switchInput(s.tvId)
-                "app" -> launchApp(s.tvId)
-            }
-        }
-    }
+    // ---- Settings ----
 
     fun saveSettings(tvIp: String, denonIp: String, tvMac: String) {
         val tvChanged = tvIp.trim() != prefs.tvIp
@@ -84,10 +90,5 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         prefs.tvMacs = tvMac
         if (tvChanged) prefs.lgClientKey = ""
         reconnectAll()
-    }
-
-    override fun onCleared() {
-        tv.disconnect()
-        denon.disconnect()
     }
 }

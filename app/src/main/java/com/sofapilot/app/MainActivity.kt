@@ -1,19 +1,16 @@
 package com.sofapilot.app
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-
-import android.os.Build
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,26 +18,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -53,27 +47,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+        )
         setContent { SofaTheme { RemoteScreen(vm) } }
     }
 }
 
-@Composable
-fun SofaTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val ctx = LocalContext.current
-    val scheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
-        dark -> darkColorScheme()
-        else -> lightColorScheme()
-    }
-    MaterialTheme(colorScheme = scheme) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = content)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RemoteScreen(vm: RemoteViewModel) {
     val tvState by vm.tv.state.collectAsState()
@@ -94,124 +75,202 @@ fun RemoteScreen(vm: RemoteViewModel) {
     var showSceneEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Scene?>(null) }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.connectAll() }
+    val context = LocalContext.current
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        context.sofa.screenVisible = true
+        vm.connectAll()
+    }
+    // Let go of the connections when the app is closed, so other apps (and older Denons,
+    // which allow only one connection) aren't blocked.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        context.sofa.screenVisible = false
+        vm.disconnectAll()
+    }
+
+    val tvOn = tvState == LgTv.State.Connected
+    val anyOn = tvOn || dPower == true
 
     Column(
         Modifier
             .fillMaxSize()
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        // Header
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Sofa Pilot", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            TextButton(onClick = { vm.reconnectAll() }) { Text("Reconnect") }
-            TextButton(onClick = { showSettings = true }) { Text("Settings") }
-        }
-
-        // Status
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("TV: ${tvStateLabel(tvState)}", style = MaterialTheme.typography.bodyMedium)
-            val dStatus = if (!dConnected) "not connected" else buildString {
-                append(if (dPower == true) "on" else if (dPower == false) "standby" else "connected")
-                if (source.isNotEmpty()) append(" · $source")
+        // Header: settings, name + status, reconnect
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(
+                onClick = { showSettings = true }, icon = SofaIcons.Settings, description = "Settings",
+                size = 48.dp, iconSize = 22.dp, tint = Palette.TextDim,
+            )
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Sofa Pilot", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    StatusDot("TV", tvStatusColor(tvState))
+                    StatusDot("Denon", if (dConnected) Palette.Online else Palette.Offline)
+                }
             }
-            Text("Denon: $dStatus", style = MaterialTheme.typography.bodyMedium)
-            listOf(tvMsg, dMsg).filter { it.isNotBlank() }.forEach {
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            RoundButton(
+                onClick = { vm.reconnectAll() }, icon = SofaIcons.Refresh, description = "Reconnect",
+                size = 48.dp, iconSize = 22.dp, tint = Palette.TextDim,
+            )
+        }
+
+        val messages = listOfNotNull(
+            tvMsg.takeIf { it.isNotBlank() },
+            dMsg.takeIf { it.isNotBlank() },
+            "Accept the prompt on the TV".takeIf { tvState == LgTv.State.WaitingForPairing && tvMsg.isBlank() },
+        )
+        if (messages.isNotEmpty()) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                messages.forEach { Text(it, color = Palette.Error, fontSize = 12.sp) }
             }
         }
 
-        // Everything on / off
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { vm.allOn() }, modifier = Modifier.weight(1f).height(56.dp)) { Text("All on") }
-            OutlinedButton(onClick = { vm.allOff() }, modifier = Modifier.weight(1f).height(56.dp)) { Text("All off") }
-        }
-
-        // Scenes: one tap powers both on and switches each to the right input
-        Section("Scenes") {
-            if (scenes.isEmpty()) {
-                Text(
-                    "Add a scene to turn both on and switch them to the right inputs in one tap, e.g. \"Xbox\" or \"Sky\".",
-                    style = MaterialTheme.typography.bodySmall,
+        // Power: TV, everything, Denon
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Labeled(if (tvOn) "TV off" else "TV on") {
+                RoundButton(
+                    onClick = { if (tvOn) vm.tv.powerOff() else vm.tv.powerOn() },
+                    icon = SofaIcons.Tv, description = if (tvOn) "TV off" else "TV on",
+                    tint = if (tvOn) Palette.Online else Palette.TextDim,
                 )
             }
-            scenes.forEach { s ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = { vm.runScene(s) }, modifier = Modifier.weight(1f).height(56.dp)) {
-                        Text(s.name, fontSize = 18.sp)
-                    }
-                    TextButton(onClick = { editing = s; showSceneEditor = true }) { Text("Edit") }
-                }
+            Labeled(if (anyOn) "All off" else "All on") {
+                RoundButton(
+                    onClick = { if (anyOn) vm.allOff() else vm.allOn() },
+                    icon = SofaIcons.Power, description = if (anyOn) "All off" else "All on",
+                    size = 80.dp, iconSize = 36.dp, tint = Color.White,
+                    top = Palette.RedTop, bottom = Palette.Red,
+                )
             }
-            OutlinedButton(onClick = { editing = null; showSceneEditor = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("Add scene")
+            Labeled(if (dPower == true) "Denon off" else "Denon on") {
+                RoundButton(
+                    onClick = { if (dPower == true) vm.denon.powerOff() else vm.denon.powerOn() },
+                    icon = SofaIcons.Power, description = if (dPower == true) "Denon off" else "Denon on",
+                    tint = if (dPower == true) Palette.Online else Palette.TextDim,
+                )
             }
         }
 
-        // Sound (Denon)
-        Section("Sound") {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RepeatRound("−") { vm.denon.volumeDown() }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Scenes
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionLabel(if (scenes.isEmpty()) "SCENES" else "SCENES · HOLD TO EDIT")
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                scenes.forEach { s ->
+                    PillButton(
+                        onClick = { vm.runScene(s) },
+                        onLongClick = { editing = s; showSceneEditor = true },
+                        top = Palette.AccentTop, bottom = Palette.Accent,
+                    ) { PillText(s.name, Color.White) }
+                }
+                PillButton(onClick = { editing = null; showSceneEditor = true }) {
+                    Icon(SofaIcons.Add, null, tint = Palette.TextDim, modifier = Modifier.size(20.dp))
+                    PillText(if (scenes.isEmpty()) "Add scene" else "Add")
+                }
+            }
+        }
+
+        // Volume
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(28.dp))
+                .background(Palette.Card)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    SectionLabel(if (muted) "VOLUME · MUTED" else "VOLUME")
                     Text(
                         volume?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() } ?: "–",
-                        fontSize = 44.sp, fontWeight = FontWeight.Bold,
+                        color = if (muted) Palette.TextDim else Palette.Text,
+                        fontSize = 48.sp, fontWeight = FontWeight.Bold,
                     )
-                    Text(if (muted) "Muted" else "Volume · hold to ramp", style = MaterialTheme.typography.labelMedium)
                 }
-                RepeatRound("+") { vm.denon.volumeUp() }
+                RoundButton(
+                    onClick = { vm.denon.setMute(!muted) },
+                    icon = if (muted) SofaIcons.VolumeOff else SofaIcons.VolumeUp,
+                    description = if (muted) "Unmute" else "Mute",
+                    tint = Color.White,
+                    top = if (muted) Palette.RedTop else Palette.ButtonTop,
+                    bottom = if (muted) Palette.Red else Palette.ButtonBottom,
+                    enabled = dConnected,
+                )
             }
-            VolumeSlider(volume) { vm.denon.setVolume(it) }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalButton(onClick = { vm.denon.setMute(!muted) }, modifier = Modifier.weight(1f)) {
-                    Text(if (muted) "Unmute" else "Mute")
-                }
-                OutlinedButton(
-                    onClick = { if (dPower == true) vm.denon.powerOff() else vm.denon.powerOn() },
-                    modifier = Modifier.weight(1f),
-                ) { Text(if (dPower == true) "Denon off" else "Denon on") }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassVolumeSlider(
+                volume = volume,
+                max = MAX_SLIDER_VOLUME,
+                onSet = { vm.denon.setVolume(it) },
+                onStepDown = { vm.denon.volumeDown() },
+                onStepUp = { vm.denon.volumeUp() },
+            )
+        }
+
+        // Denon inputs
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionLabel("DENON INPUT")
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Denon.SOURCES.forEach { (label, code) ->
-                    FilterChip(
-                        selected = source.equals(code, ignoreCase = true),
+                    val selected = source.equals(code, ignoreCase = true)
+                    PillButton(
                         onClick = { vm.denon.selectSource(code) },
-                        label = { Text(label) },
-                    )
+                        top = if (selected) Palette.AccentTop else Palette.ButtonTop,
+                        bottom = if (selected) Palette.Accent else Palette.ButtonBottom,
+                    ) { PillText(label, if (selected) Color.White else Palette.Text) }
                 }
             }
         }
 
-        // TV (LG)
-        Section("TV") {
-            DPad(onButton = { vm.tv.button(it) })
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { vm.tv.button("BACK") }, modifier = Modifier.weight(1f)) { Text("Back") }
-                FilledTonalButton(onClick = { vm.tv.button("HOME") }, modifier = Modifier.weight(1f)) { Text("Home") }
-                FilledTonalButton(onClick = { vm.tv.button("MENU") }, modifier = Modifier.weight(1f)) { Text("Settings") }
+        // TV
+        DPadRing(onKey = { vm.tv.button(it) }, modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth().height(320.dp))
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PickerPill("Inputs", SofaIcons.Input, inputs, Modifier.weight(1f)) { vm.tv.switchInput(it.id) }
+            PickerPill("Apps", SofaIcons.Apps, apps, Modifier.weight(1f)) { vm.tv.launchApp(it.id) }
+        }
+
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Labeled("Play") { RoundButton(onClick = { vm.tv.play() }, icon = SofaIcons.Play, description = "Play") }
+            Labeled("Pause") { RoundButton(onClick = { vm.tv.pause() }, icon = SofaIcons.Pause, description = "Pause") }
+            Labeled("TV vol −") {
+                RoundButton(
+                    onClick = { vm.tv.volumeDown() }, icon = SofaIcons.VolumeDown, description = "TV speaker volume down",
+                    repeatWhileHeld = true, tint = Palette.TextDim,
+                )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("TV speaker volume", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { vm.tv.volumeDown() }) { Text("−") }
-                OutlinedButton(onClick = { vm.tv.volumeUp() }) { Text("+") }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { vm.tv.play() }, modifier = Modifier.weight(1f)) { Text("Play") }
-                OutlinedButton(onClick = { vm.tv.pause() }, modifier = Modifier.weight(1f)) { Text("Pause") }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Picker("Inputs", inputs, Modifier.weight(1f)) { vm.tv.switchInput(it.id) }
-                Picker("Apps", apps, Modifier.weight(1f)) { vm.tv.launchApp(it.id) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { vm.tv.powerOn() }, modifier = Modifier.weight(1f)) { Text("TV on") }
-                OutlinedButton(onClick = { vm.tv.powerOff() }, modifier = Modifier.weight(1f)) { Text("TV off") }
+            Labeled("TV vol +") {
+                RoundButton(
+                    onClick = { vm.tv.volumeUp() }, icon = SofaIcons.VolumeUp, description = "TV speaker volume up",
+                    repeatWhileHeld = true, tint = Palette.TextDim,
+                )
             }
         }
-        Spacer(Modifier.height(24.dp))
+
+        Spacer(Modifier.height(12.dp))
     }
 
     if (showSceneEditor) {
@@ -244,10 +303,11 @@ fun RemoteScreen(vm: RemoteViewModel) {
     }
 }
 
-private fun tvStateLabel(s: LgTv.State) = when (s) {
-    LgTv.State.Disconnected -> "not connected"
-    LgTv.State.Connecting -> "connecting…"
-    LgTv.State.WaitingForPairing -> "waiting for you to accept on the TV"
-    LgTv.State.Connected -> "connected"
-    LgTv.State.Error -> "not reachable"
+/** Upper end of the volume slider. The +/− speaker buttons can still go higher. */
+private const val MAX_SLIDER_VOLUME = 75f
+
+private fun tvStatusColor(s: LgTv.State) = when (s) {
+    LgTv.State.Connected -> Palette.Online
+    LgTv.State.Connecting, LgTv.State.WaitingForPairing -> Palette.Pending
+    LgTv.State.Disconnected, LgTv.State.Error -> Palette.Offline
 }

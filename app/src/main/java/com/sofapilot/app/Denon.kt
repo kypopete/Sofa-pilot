@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.io.OutputStream
 import java.net.InetSocketAddress
@@ -40,16 +41,19 @@ class Denon(private val prefs: Prefs, private val scope: CoroutineScope) {
     fun disconnect() = closeLocked()
 
     fun send(command: String) {
-        scope.launch(Dispatchers.IO) {
-            lock.withLock {
-                if (!openLocked()) return@withLock
-                try {
-                    writeRaw(command)
-                } catch (e: IOException) {
-                    // Connection went stale (receiver slept, Wi-Fi blip). Reconnect once and retry.
-                    closeLocked()
-                    if (openLocked()) runCatching { writeRaw(command) }
-                }
+        scope.launch { sendNow(command) }
+    }
+
+    /** Sends and returns once the command has gone out. */
+    suspend fun sendNow(command: String) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (!openLocked()) return@withLock
+            try {
+                writeRaw(command)
+            } catch (e: IOException) {
+                // Connection went stale (receiver slept, Wi-Fi blip). Reconnect once and retry.
+                closeLocked()
+                if (openLocked()) runCatching { writeRaw(command) }
             }
         }
     }

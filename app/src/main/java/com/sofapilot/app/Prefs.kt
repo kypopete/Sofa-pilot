@@ -19,6 +19,19 @@ class Prefs(context: Context) {
     var tvMacs by stored(sp, "tv_macs")
     var lgClientKey by stored(sp, "lg_client_key")
     var scenesJson by stored(sp, "scenes", default = "[]")
+
+    // Which scene each home-screen tile runs, by widget id.
+    fun widgetScene(widgetId: Int): String? = sp.getString("widget_$widgetId", null)
+
+    fun setWidgetScene(widgetId: Int, sceneName: String?) {
+        sp.edit().apply { if (sceneName == null) remove("widget_$widgetId") else putString("widget_$widgetId", sceneName) }.apply()
+    }
+
+    fun renameWidgetScene(from: String, to: String) {
+        val edit = sp.edit()
+        sp.all.forEach { (key, value) -> if (key.startsWith("widget_") && value == from) edit.putString(key, to) }
+        edit.apply()
+    }
 }
 
 private fun stored(sp: SharedPreferences, key: String, default: String = "") =
