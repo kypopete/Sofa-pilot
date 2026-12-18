@@ -38,7 +38,10 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         // Robolectric downloads Android itself on first run; use the main Maven Central host.
-        unitTests.all { it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2") }
+        unitTests.all {
+            it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+            it.systemProperty("roborazzi.test.record", "true") // always write the screenshot PNGs
+        }
     }
 }
 
@@ -53,7 +56,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     // Screenshot test: renders the remote screen to a PNG on the computer, no phone needed.
-    // Run: ./gradlew testDebugUnitTest -Droborazzi.test.record=true
+    // Run: ./gradlew :app:testDebugUnitTest --rerun  (PNG lands in app/build/screenshots)
     testImplementation(composeBom)
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
