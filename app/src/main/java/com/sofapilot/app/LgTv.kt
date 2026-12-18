@@ -174,6 +174,8 @@ class LgTv(
     fun switchInput(id: String) = request("ssap://tv/switchInput", JSONObject().put("inputId", id))
     fun launchApp(id: String) = request("ssap://system.launcher/launch", JSONObject().put("id", id))
 
+    fun pad(key: PadKey) = button(PAD_BUTTONS.getValue(key))
+
     /** Remote-control buttons: UP, DOWN, LEFT, RIGHT, ENTER, BACK, HOME, MENU, EXIT, INFO ... */
     fun button(name: String) {
         val p = pointer
@@ -336,5 +338,17 @@ class LgTv(
         pointer = null
         ws = null
         callbacks.clear()
+    }
+
+    companion object {
+        val PAD_BUTTONS = mapOf(
+            PadKey.Up to "UP", PadKey.Down to "DOWN", PadKey.Left to "LEFT", PadKey.Right to "RIGHT",
+            PadKey.Ok to "ENTER", PadKey.TopLeft to "HOME", PadKey.TopRight to "MENU",
+            PadKey.BottomLeft to "BACK", PadKey.BottomRight to "EXIT",
+        )
+        val PAD_LABELS = mapOf(
+            PadKey.TopLeft to "HOME", PadKey.TopRight to "MENU",
+            PadKey.BottomLeft to "BACK", PadKey.BottomRight to "EXIT",
+        )
     }
 }

@@ -96,8 +96,8 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { updater.check() }
     }
 
-    fun checkForUpdateIfDue() {
-        viewModelScope.launch { updater.checkIfDue() }
+    fun checkForUpdateOnOpen() {
+        viewModelScope.launch { updater.checkOnOpen() }
     }
 
     /**

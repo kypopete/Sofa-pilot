@@ -99,9 +99,15 @@ class Updater(private val app: SofaApp) {
         }
     }
 
-    /** Checks only if it's been a while (used when the app opens). */
-    suspend fun checkIfDue() {
-        if (enabled && System.currentTimeMillis() - app.prefs.lastUpdateCheck > 6 * 60 * 60 * 1000L) check()
+    /**
+     * One check each time the app comes back on screen. Skipped if an update is already found,
+     * downloading or installing, or if it checked in the last minute (quick app switches).
+     */
+    suspend fun checkOnOpen() {
+        if (!enabled) return
+        val busy = state.value.let { it is State.Checking || it is State.Available || it is State.Downloading || it is State.Installing }
+        if (busy || System.currentTimeMillis() - app.prefs.lastUpdateCheck < 60_000L) return
+        check()
     }
 
     /** Downloads and installs [release]. The installer's answer arrives in [InstallResultReceiver]. */

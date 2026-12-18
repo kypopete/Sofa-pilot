@@ -192,6 +192,20 @@ class Denon(private val prefs: Prefs, private val scope: CoroutineScope) {
     }
 
     companion object {
+        /** On-screen menu navigation (telnet "MN" commands), by pad position. */
+        val MENU_KEYS = mapOf(
+            PadKey.Up to "MNCUP", PadKey.Down to "MNCDN", PadKey.Left to "MNCLT", PadKey.Right to "MNCRT",
+            PadKey.Ok to "MNENT",
+            PadKey.TopLeft to "MNMEN ON", // open Setup
+            PadKey.TopRight to "MNOPT", // Option
+            PadKey.BottomLeft to "MNRTN", // Back
+            PadKey.BottomRight to "MNMEN OFF", // close the menu
+        )
+        val MENU_LABELS = mapOf(
+            PadKey.TopLeft to "SETUP", PadKey.TopRight to "OPTION",
+            PadKey.BottomLeft to "BACK", PadKey.BottomRight to "EXIT",
+        )
+
         /** Common Denon source codes. Labels are what shows on the buttons. */
         val SOURCES = listOf(
             "TV" to "TV",

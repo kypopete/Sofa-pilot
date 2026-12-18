@@ -262,14 +262,12 @@ fun PickerPill(label: String, icon: ImageVector, items: List<LgTv.Item>, modifie
 
 // ---- D-pad ring -----------------------------------------------------------------------------
 
-private enum class PadKey(val lg: String, val label: String = "") {
-    Up("UP"), Down("DOWN"), Left("LEFT"), Right("RIGHT"), Ok("ENTER"),
-    Home("HOME", "HOME"), Menu("MENU", "MENU"), Back("BACK", "BACK"), Exit("EXIT", "EXIT"),
-}
+/** The pad's buttons by position; the screen decides what each one does (TV or Denon). */
+enum class PadKey { Up, Down, Left, Right, Ok, TopLeft, TopRight, BottomRight, BottomLeft }
 
 /** Where each corner button sits, in degrees clockwise from 3 o'clock. */
 private val cornerAngles = mapOf(
-    PadKey.Home to 225f, PadKey.Menu to 315f, PadKey.Exit to 45f, PadKey.Back to 135f,
+    PadKey.TopLeft to 225f, PadKey.TopRight to 315f, PadKey.BottomRight to 45f, PadKey.BottomLeft to 135f,
 )
 private val arrowAngles = mapOf(
     PadKey.Right to 0f, PadKey.Down to 90f, PadKey.Left to 180f, PadKey.Up to 270f,
@@ -282,11 +280,11 @@ private const val DISC = 0.62f
 private const val OK = 0.25f
 
 /**
- * Green direction pad with OK in the middle and HOME / MENU / BACK / EXIT around it.
+ * Green direction pad with OK in the middle and four labelled buttons around it.
  * Arrows repeat while held; the pressed part darkens and sinks.
  */
 @Composable
-fun DPadRing(onKey: (String) -> Unit, modifier: Modifier = Modifier) {
+fun DPadRing(onKey: (PadKey) -> Unit, cornerLabels: Map<PadKey, String>, modifier: Modifier = Modifier) {
     val haptics = LocalHaptics.current
     val send by rememberUpdatedState(onKey)
     val measurer = rememberTextMeasurer()
@@ -310,12 +308,12 @@ fun DPadRing(onKey: (String) -> Unit, modifier: Modifier = Modifier) {
                     shownKey = key
                     if (key in arrowAngles) {
                         haptics.click()
-                        send(key.lg)
+                        send(key)
                         coroutineScope {
                             val repeater = launch {
                                 delay(400)
                                 while (isActive) {
-                                    send(key.lg)
+                                    send(key)
                                     haptics.tick()
                                     delay(150)
                                 }
@@ -329,7 +327,7 @@ fun DPadRing(onKey: (String) -> Unit, modifier: Modifier = Modifier) {
                         pressedKey = null
                         if (released) {
                             haptics.click()
-                            send(key.lg)
+                            send(key)
                         }
                     }
                 })
@@ -353,7 +351,7 @@ fun DPadRing(onKey: (String) -> Unit, modifier: Modifier = Modifier) {
             val rad = Math.toRadians(angle.toDouble())
             val pos = Offset(c.x + ringMid * cos(rad).toFloat(), c.y + ringMid * sin(rad).toFloat())
             val rotation = if (angle > 180f) angle + 90f else angle - 90f
-            val text = measurer.measure(key.label, labelStyle)
+            val text = measurer.measure(cornerLabels[key] ?: "", labelStyle)
             rotate(rotation, pivot = pos) {
                 drawText(text, topLeft = Offset(pos.x - text.size.width / 2f, pos.y - text.size.height / 2f))
             }
@@ -412,10 +410,10 @@ private fun hitTest(pos: Offset, w: Float, h: Float): PadKey? {
             else -> PadKey.Left
         }
         dist >= RING_INNER * r - 8f && dist <= RING_OUTER * r + 8f -> when {
-            deg < -90f -> PadKey.Home
-            deg < 0f -> PadKey.Menu
-            deg < 90f -> PadKey.Exit
-            else -> PadKey.Back
+            deg < -90f -> PadKey.TopLeft
+            deg < 0f -> PadKey.TopRight
+            deg < 90f -> PadKey.BottomRight
+            else -> PadKey.BottomLeft
         }
         else -> null
     }
@@ -632,5 +630,44 @@ fun LabeledSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) 
                 uncheckedBorderColor = Palette.TextDim,
             ),
         )
+    }
+}
+
+/** Two-way "TV | Denon" switch above the direction pad. */
+@Composable
+fun PadTargetSwitch(denon: Boolean, onChange: (Boolean) -> Unit) {
+    val haptics = LocalHaptics.current
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Palette.ButtonBottom)
+            .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(50))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        listOf(false to "TV", true to "Denon").forEach { (isDenon, label) ->
+            val selected = denon == isDenon
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (selected) Brush.verticalGradient(listOf(Palette.AccentTop, Palette.Accent))
+                        else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent)),
+                    )
+                    .pointerInput(isDenon) {
+                        detectTapGestures(onTap = {
+                            if (!selected) haptics.click()
+                            onChange(isDenon)
+                        })
+                    }
+                    .semantics { role = Role.Tab; contentDescription = "Direction pad controls $label" }
+                    .padding(horizontal = 28.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    color = if (selected) Color.White else Palette.TextDim,
+                )
+            }
+        }
     }
 }

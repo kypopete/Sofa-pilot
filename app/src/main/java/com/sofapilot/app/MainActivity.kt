@@ -39,6 +39,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,7 +106,7 @@ fun RemoteScreen(vm: RemoteViewModel) {
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         context.sofa.screenVisible = true
         vm.connectAll()
-        vm.checkForUpdateIfDue()
+        vm.checkForUpdateOnOpen() // once each time the app comes back on screen
     }
 
     val updateState by vm.updater.state.collectAsState()
@@ -301,7 +302,14 @@ fun RemoteScreen(vm: RemoteViewModel) {
         }
 
         // TV
-        DPadRing(onKey = { vm.tv.button(it) }, modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth().height(320.dp))
+        // The pad drives the TV or the Denon's on-screen menu.
+        var padForDenon by rememberSaveable { mutableStateOf(false) }
+        PadTargetSwitch(padForDenon) { padForDenon = it }
+        DPadRing(
+            onKey = { key -> if (padForDenon) vm.denon.send(Denon.MENU_KEYS.getValue(key)) else vm.tv.pad(key) },
+            cornerLabels = if (padForDenon) Denon.MENU_LABELS else LgTv.PAD_LABELS,
+            modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth().height(320.dp),
+        )
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PickerPill("Inputs", SofaIcons.Input, inputs, Modifier.weight(1f)) { vm.tv.switchInput(it.id) }
