@@ -156,8 +156,17 @@ fun RemoteScreen(vm: RemoteViewModel) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Sofa Pilot", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    StatusDot("TV", tvStatusColor(tvState))
-                    StatusDot("Denon", if (dConnected) Palette.Online else Palette.Offline)
+                    // Dots show power: green = on, grey = off / standby, amber = waiting on you.
+                    val (tvLabel, tvColor) = tvStatus(tvState)
+                    StatusDot(tvLabel, tvColor)
+                    StatusDot(
+                        when {
+                            !dConnected -> "Denon off"
+                            dPower == true -> "Denon on"
+                            else -> "Denon standby"
+                        },
+                        if (dConnected && dPower == true) Palette.Online else Palette.Offline,
+                    )
                 }
             }
             RoundButton(
@@ -185,25 +194,25 @@ fun RemoteScreen(vm: RemoteViewModel) {
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Labeled(if (tvOn) "TV off" else "TV on") {
+            Labeled(if (tvOn) "Turn TV off" else "Turn TV on") {
                 RoundButton(
                     onClick = { if (tvOn) vm.tv.powerOff() else vm.tv.powerOn() },
-                    icon = SofaIcons.Tv, description = if (tvOn) "TV off" else "TV on",
+                    icon = SofaIcons.Tv, description = if (tvOn) "Turn TV off" else "Turn TV on",
                     tint = if (tvOn) Palette.Online else Palette.TextDim,
                 )
             }
-            Labeled(if (anyOn) "All off" else "All on") {
+            Labeled(if (anyOn) "Turn all off" else "Turn all on") {
                 RoundButton(
                     onClick = { if (anyOn) vm.allOff() else vm.allOn() },
-                    icon = SofaIcons.Power, description = if (anyOn) "All off" else "All on",
+                    icon = SofaIcons.Power, description = if (anyOn) "Turn all off" else "Turn all on",
                     size = 80.dp, iconSize = 36.dp, tint = Color.White,
                     top = Palette.RedTop, bottom = Palette.Red,
                 )
             }
-            Labeled(if (dPower == true) "Denon off" else "Denon on") {
+            Labeled(if (dPower == true) "Turn Denon off" else "Turn Denon on") {
                 RoundButton(
                     onClick = { if (dPower == true) vm.denon.powerOff() else vm.denon.powerOn() },
-                    icon = SofaIcons.Power, description = if (dPower == true) "Denon off" else "Denon on",
+                    icon = SofaIcons.Power, description = if (dPower == true) "Turn Denon off" else "Turn Denon on",
                     tint = if (dPower == true) Palette.Online else Palette.TextDim,
                 )
             }
@@ -367,8 +376,9 @@ fun RemoteScreen(vm: RemoteViewModel) {
 /** Upper end of the volume slider. The +/− speaker buttons can still go higher. */
 private const val MAX_SLIDER_VOLUME = 75f
 
-private fun tvStatusColor(s: LgTv.State) = when (s) {
-    LgTv.State.Connected -> Palette.Online
-    LgTv.State.Connecting, LgTv.State.WaitingForPairing -> Palette.Pending
-    LgTv.State.Disconnected, LgTv.State.Error -> Palette.Offline
+private fun tvStatus(s: LgTv.State) = when (s) {
+    LgTv.State.Connected -> "TV on" to Palette.Online
+    LgTv.State.WaitingForPairing -> "TV: accept prompt" to Palette.Pending
+    // Connecting is usually the app checking whether a switched-off TV answers.
+    LgTv.State.Connecting, LgTv.State.Disconnected, LgTv.State.Error -> "TV off" to Palette.Offline
 }
