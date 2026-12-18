@@ -27,9 +27,21 @@ class Prefs(context: Context) {
         sp.edit().apply { if (sceneName == null) remove("widget_$widgetId") else putString("widget_$widgetId", sceneName) }.apply()
     }
 
-    fun renameWidgetScene(from: String, to: String) {
+    /** Scene run by the pull-down (Quick Settings) tile. Blank = first scene. */
+    var pullDownScene by stored(sp, "pull_down_scene")
+
+    /** Last known on/off state, shown on the tiles. */
+    var tileStatus by stored(sp, "tile_status", default = TileStatus.Unknown.name)
+
+    /** Whether the pull-down tile is in the user's panel (so the status check keeps running). */
+    var pullDownTileAdded: Boolean
+        get() = sp.getBoolean("pull_down_added", false)
+        set(v) = sp.edit().putBoolean("pull_down_added", v).apply()
+
+    fun renameScene(from: String, to: String) {
         val edit = sp.edit()
         sp.all.forEach { (key, value) -> if (key.startsWith("widget_") && value == from) edit.putString(key, to) }
+        if (pullDownScene == from) edit.putString("pull_down_scene", to)
         edit.apply()
     }
 }

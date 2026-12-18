@@ -54,6 +54,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.work:work-runtime-ktx:2.9.1") // background on/off check for the tiles
 
     // Screenshot test: renders the remote screen to a PNG on the computer, no phone needed.
     // Run: ./gradlew :app:testDebugUnitTest --rerun  (PNG lands in app/build/screenshots)

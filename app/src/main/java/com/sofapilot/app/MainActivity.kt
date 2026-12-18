@@ -2,6 +2,7 @@ package com.sofapilot.app
 
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -53,6 +54,23 @@ class MainActivity : ComponentActivity() {
         )
         setContent { SofaTheme { RemoteScreen(vm) } }
     }
+
+    // While the app is open, the phone's own volume buttons control the Denon (holding repeats).
+    // If the Denon isn't connected they work as normal.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (vm.denon.connected.value) when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> { vm.denon.volumeUp(); return true }
+            KeyEvent.KEYCODE_VOLUME_DOWN -> { vm.denon.volumeDown(); return true }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (vm.denon.connected.value &&
+            (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+        ) return true
+        return super.onKeyUp(keyCode, event)
+    }
 }
 
 @Composable
@@ -85,6 +103,7 @@ fun RemoteScreen(vm: RemoteViewModel) {
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         context.sofa.screenVisible = false
         vm.disconnectAll()
+        StatusWorker.checkSoon(context) // tiles catch up with anything changed in the app
     }
 
     val tvOn = tvState == LgTv.State.Connected
@@ -280,7 +299,8 @@ fun RemoteScreen(vm: RemoteViewModel) {
             tvApps = apps,
             onDismiss = { showSceneEditor = false },
             onDelete = editing?.let { e -> { vm.deleteScene(e); showSceneEditor = false } },
-            onSave = { s -> vm.saveScene(s, editing); showSceneEditor = false },
+            isPullDownScene = editing != null && vm.prefs.pullDownScene == editing?.name,
+            onSave = { s, pullDown -> vm.saveScene(s, editing, pullDown); showSceneEditor = false },
         )
     }
 

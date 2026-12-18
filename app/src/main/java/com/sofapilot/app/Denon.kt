@@ -2,6 +2,7 @@ package com.sofapilot.app
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -55,6 +56,43 @@ class Denon(private val prefs: Prefs, private val scope: CoroutineScope) {
                 closeLocked()
                 if (openLocked()) runCatching { writeRaw(command) }
             }
+        }
+    }
+
+    /**
+     * Is the receiver on? Null if it can't be reached. Uses the open connection if there is one,
+     * otherwise a quick throwaway one.
+     */
+    suspend fun queryPower(): Boolean? = withContext(Dispatchers.IO) {
+        if (connected.value) {
+            sendNow("PW?")
+            delay(400)
+            return@withContext power.value
+        }
+        val ip = prefs.denonIp
+        if (ip.isBlank()) return@withContext null
+        try {
+            Socket().use { s ->
+                s.connect(InetSocketAddress(ip, 23), 1500)
+                s.soTimeout = 1500
+                s.getOutputStream().apply { write("PW?\r".toByteArray(Charsets.US_ASCII)); flush() }
+                val input = s.getInputStream()
+                val line = StringBuilder()
+                while (true) {
+                    val b = input.read()
+                    if (b < 0) break
+                    if (b == '\r'.code) {
+                        val l = line.toString().trim()
+                        line.setLength(0)
+                        if (l.startsWith("PW")) return@withContext l == "PWON"
+                    } else {
+                        line.append(b.toChar())
+                    }
+                }
+                null
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 

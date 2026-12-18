@@ -8,7 +8,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.net.InetSocketAddress
+import java.net.Socket
+import kotlin.coroutines.resume
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -108,6 +113,42 @@ class LgTv(
         if (ok) delay(2000) // let webOS finish starting before switching inputs
         else message.value = "TV didn't come on in time"
         ok
+    }
+
+    /** Connects (without waking the TV) and waits. False if the TV didn't answer in time. */
+    suspend fun connectAndWait(timeoutMs: Long = 6000): Boolean {
+        if (state.value == State.Connected) return true
+        connect()
+        return withTimeoutOrNull(timeoutMs) { state.first { it == State.Connected } } != null
+    }
+
+    /**
+     * Is the TV on? Null if it can't be told (no IP set). Checks the control port first so a TV
+     * that's fully off answers quickly, then asks webOS, because with Quick Start+ the TV can
+     * keep its network on in standby.
+     */
+    suspend fun queryOn(): Boolean? {
+        val ip = prefs.tvIp
+        if (ip.isBlank()) return null
+        if (state.value != State.Connected) {
+            val open = withContext(Dispatchers.IO) { portOpen(ip, 3000) || portOpen(ip, 3001) }
+            if (!open) return false
+            if (!connectAndWait(5000)) return true // answering but not paired: assume on
+        }
+        val power = withTimeoutOrNull(2500) {
+            suspendCancellableCoroutine<JSONObject> { cont ->
+                request("ssap://com.webos.service.tvpower/power/getPowerState") { if (cont.isActive) cont.resume(it) }
+            }
+        } ?: return true // older webOS without this call: it answered, so it's on
+        val s = power.optString("state")
+        return s.isEmpty() || s == "Active" || s == "Screen Off"
+    }
+
+    private fun portOpen(ip: String, port: Int): Boolean = try {
+        Socket().use { it.connect(InetSocketAddress(ip, port), 800) }
+        true
+    } catch (_: Exception) {
+        false
     }
 
     private suspend fun wake() {
@@ -217,8 +258,8 @@ class LgTv(
                 }
             }
             type == "error" -> {
-                callbacks.remove(id)
-                message.value = "TV: ${msg.optString("error")}"
+                // Background queries handle their own failures; only report errors from button presses.
+                if (callbacks.remove(id) == null) message.value = "TV: ${msg.optString("error")}"
             }
             else -> callbacks.remove(id)?.invoke(payload)
         }

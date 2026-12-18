@@ -40,8 +40,10 @@ internal fun SceneDialog(
     tvApps: List<LgTv.Item>,
     onDismiss: () -> Unit,
     onDelete: (() -> Unit)?,
-    onSave: (Scene) -> Unit,
+    isPullDownScene: Boolean,
+    onSave: (Scene, pullDown: Boolean) -> Unit,
 ) {
+    var pullDown by remember { mutableStateOf(isPullDownScene) }
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var tvKind by remember { mutableStateOf(initial?.tvKind ?: "input") }
     var tvId by remember { mutableStateOf(initial?.tvId ?: "") }
@@ -99,11 +101,17 @@ internal fun SceneDialog(
                     label = { Text("Start volume (optional)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
+
+                FilterChip(
+                    selected = pullDown,
+                    onClick = { pullDown = !pullDown },
+                    label = { Text("Use for the pull-down tile") },
+                )
             }
         },
         confirmButton = {
             TextButton(enabled = name.isNotBlank(), onClick = {
-                onSave(Scene(name.trim(), tvKind, tvId, tvLabel, denonCode, volumeText.toIntOrNull()))
+                onSave(Scene(name.trim(), tvKind, tvId, tvLabel, denonCode, volumeText.toIntOrNull()), pullDown)
             }) { Text("Save") }
         },
         dismissButton = {

@@ -31,11 +31,13 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     fun allOn() {
         denon.powerOn()
         tv.powerOn()
+        app.setStatus(TileStatus.On)
     }
 
     fun allOff() {
         tv.powerOff()
         denon.powerOff()
+        app.setStatus(TileStatus.Off)
     }
 
     // ---- Network discovery ----
@@ -57,19 +59,21 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
 
     val scenes = MutableStateFlow(app.scenes())
 
-    fun saveScene(scene: Scene, replacing: Scene?) {
+    fun saveScene(scene: Scene, replacing: Scene?, pullDown: Boolean) {
         val list = scenes.value.toMutableList()
         val i = if (replacing != null) list.indexOf(replacing) else -1
         if (i >= 0) list[i] = scene else list.add(scene)
         storeScenes(list)
-        // Keep home-screen tiles pointing at a renamed scene.
-        if (replacing != null && replacing.name != scene.name) prefs.renameWidgetScene(replacing.name, scene.name)
-        SceneWidget.updateAll(app)
+        // Keep tiles pointing at a renamed scene.
+        if (replacing != null && replacing.name != scene.name) prefs.renameScene(replacing.name, scene.name)
+        if (pullDown) prefs.pullDownScene = scene.name
+        else if (prefs.pullDownScene == scene.name) prefs.pullDownScene = ""
+        app.refreshTiles()
     }
 
     fun deleteScene(scene: Scene) {
         storeScenes(scenes.value - scene)
-        SceneWidget.updateAll(app)
+        app.refreshTiles()
     }
 
     private fun storeScenes(list: List<Scene>) {
@@ -78,7 +82,10 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun runScene(s: Scene) {
-        app.scope.launch { app.runScene(s) }
+        app.scope.launch {
+            app.runScene(s)
+            app.setStatus(TileStatus.On)
+        }
     }
 
     // ---- Settings ----

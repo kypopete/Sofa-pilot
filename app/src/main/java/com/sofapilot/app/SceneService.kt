@@ -3,7 +3,9 @@ package com.sofapilot.app
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -14,8 +16,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Runs a scene in the background when a home-screen tile is tapped. Waking the TV can take
- * 20-30 seconds, so this runs as a short foreground service with a small "Running…" notice.
+ * Carries out a tile tap in the background: switch everything off if it's on, otherwise run
+ * the tile's scene. Waking the TV can take 20-30 seconds, so this runs as a short foreground
+ * service with a small notice.
  */
 class SceneService : Service() {
 
@@ -24,17 +27,18 @@ class SceneService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val app = sofa
         val name = intent?.getStringExtra(EXTRA_SCENE)
-        goForeground(name ?: "scene")
+        goForeground()
 
         val scene = app.scenes().firstOrNull { it.name == name }
-        if (scene == null) {
+        if (scene == null || app.status() == TileStatus.Busy) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
         Haptics(this).click()
 
         app.scope.launch {
-            withTimeoutOrNull(60_000) { app.runScene(scene) }
+            val done = withTimeoutOrNull(60_000) { app.toggle(scene) }
+            if (done == null) app.setStatus(app.checkStatus()) // timed out: show what's really there
             // Free the Denon's connection for other apps unless the remote screen is open.
             if (!app.screenVisible) {
                 app.tv.disconnect()
@@ -45,17 +49,17 @@ class SceneService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun goForeground(sceneName: String) {
+    private fun goForeground() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Scenes", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Shown briefly while a home-screen tile runs a scene"
+            NotificationChannel(CHANNEL, "Tiles", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Shown briefly while a tile switches things on or off"
             },
         )
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_power)
             .setContentTitle("Sofa Pilot")
-            .setContentText("Starting $sceneName…")
+            .setContentText("Working…")
             .setOngoing(true)
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -66,8 +70,17 @@ class SceneService : Service() {
     }
 
     companion object {
-        const val EXTRA_SCENE = "scene"
+        private const val EXTRA_SCENE = "scene"
         private const val CHANNEL = "scenes"
         private const val NOTIFICATION_ID = 1
+
+        fun intent(context: Context, sceneName: String) =
+            Intent(context, SceneService::class.java).putExtra(EXTRA_SCENE, sceneName)
+
+        fun pendingIntent(context: Context, requestCode: Int, sceneName: String): PendingIntent =
+            PendingIntent.getForegroundService(
+                context, requestCode, intent(context, sceneName),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
     }
 }
