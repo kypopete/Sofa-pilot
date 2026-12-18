@@ -204,8 +204,15 @@ class LgTv(
                 } else {
                     ws = null
                     pointer = null
-                    state.value = State.Error
-                    message.value = "TV: couldn't connect (${t.message ?: "no response"}). Is it on?"
+                    if (t is java.net.ConnectException || t is java.net.SocketTimeoutException ||
+                        t is java.net.NoRouteToHostException
+                    ) {
+                        // Nothing answering just means the TV is off. Not an error.
+                        state.value = State.Disconnected
+                    } else {
+                        state.value = State.Error
+                        message.value = "TV: couldn't connect (${t.message ?: "no response"})"
+                    }
                 }
             }
 
@@ -312,7 +319,7 @@ class LgTv(
     private fun request(uri: String, payload: JSONObject? = null, onResult: ((JSONObject) -> Unit)? = null) {
         val socket = ws
         if (socket == null || state.value != State.Connected) {
-            message.value = "TV isn't connected"
+            message.value = "The TV is off. Tap TV on first."
             connect()
             return
         }
