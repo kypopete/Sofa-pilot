@@ -24,7 +24,7 @@ jobs:
         with:
           cache-cleanup: never
       - name: Render
-        run: ./gradlew testDebugUnitTest -Droborazzi.test.record=true
+        run: ./gradlew :app:testDebugUnitTest --rerun -Droborazzi.test.record=true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
