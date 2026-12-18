@@ -133,6 +133,7 @@ internal fun SettingsDialog(
     onScan: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, String, String) -> Unit,
+    extra: @Composable () -> Unit = {},
 ) {
     var t by remember { mutableStateOf(tvIp) }
     var d by remember { mutableStateOf(denonIp) }
@@ -192,6 +193,7 @@ internal fun SettingsDialog(
                 OutlinedTextField(
                     m, { m = it }, label = { Text("TV MAC (optional, auto-filled)") }, singleLine = true,
                 )
+                extra()
             }
         },
         confirmButton = { TextButton(onClick = { onSave(t, d, m) }) { Text("Save") } },

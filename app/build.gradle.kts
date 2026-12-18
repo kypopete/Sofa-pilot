@@ -12,8 +12,13 @@ android {
         applicationId = "com.sofapilot.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        // GitHub's build number becomes the version, so every release is newer than the last.
+        // Local builds are build 1, so the updater always offers them the latest release.
+        val build = (project.findProperty("buildNumber") as String?)?.toIntOrNull() ?: 1
+        versionCode = build
+        versionName = "build $build"
+        // Where the updater looks for new releases. Set automatically on GitHub; empty locally.
+        buildConfigField("String", "UPDATE_REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: ""}\"")
     }
 
     // A throwaway debug key kept in the repo so every build (here or on GitHub) is signed the
@@ -27,7 +32,10 @@ android {
         }
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

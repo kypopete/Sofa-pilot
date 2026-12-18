@@ -1,11 +1,18 @@
 package com.sofapilot.app
 
 import android.graphics.Color as AndroidColor
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
@@ -27,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,6 +105,27 @@ fun RemoteScreen(vm: RemoteViewModel) {
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         context.sofa.screenVisible = true
         vm.connectAll()
+        vm.checkForUpdateIfDue()
+    }
+
+    val updateState by vm.updater.state.collectAsState()
+    var autoUpdate by remember { mutableStateOf(vm.prefs.autoUpdate) }
+    val installUpdate = {
+        if (!vm.installUpdate()) {
+            // One-time Android permission: let Sofa Pilot install its own updates.
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")),
+            )
+        }
+    }
+
+    // Android 13+: ask once so update and tile notices can show.
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 && !vm.prefs.askedForNotifications) {
+            vm.prefs.askedForNotifications = true
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
     // Let go of the connections when the app is closed, so other apps (and older Denons,
     // which allow only one connection) aren't blocked.
@@ -136,6 +165,8 @@ fun RemoteScreen(vm: RemoteViewModel) {
                 size = 48.dp, iconSize = 22.dp, tint = Palette.TextDim,
             )
         }
+
+        UpdateBanner(updateState, onInstall = installUpdate)
 
         val messages = listOfNotNull(
             tvMsg.takeIf { it.isNotBlank() },
@@ -318,6 +349,16 @@ fun RemoteScreen(vm: RemoteViewModel) {
             onSave = { t, d, m ->
                 vm.saveSettings(t, d, m)
                 showSettings = false
+            },
+            extra = {
+                UpdateSection(
+                    currentBuild = vm.updater.currentBuild,
+                    state = updateState,
+                    autoUpdate = autoUpdate,
+                    onCheck = { vm.checkForUpdate() },
+                    onInstall = installUpdate,
+                    onAutoUpdate = { autoUpdate = it; vm.prefs.autoUpdate = it },
+                )
             },
         )
     }

@@ -88,6 +88,29 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    // ---- App updates ----
+
+    val updater = app.updater
+
+    fun checkForUpdate() {
+        viewModelScope.launch { updater.check() }
+    }
+
+    fun checkForUpdateIfDue() {
+        viewModelScope.launch { updater.checkIfDue() }
+    }
+
+    /**
+     * Starts installing the available update. Returns false if Android first needs Sofa Pilot
+     * to be allowed to install apps (the screen then opens that setting).
+     */
+    fun installUpdate(): Boolean {
+        val release = (updater.state.value as? Updater.State.Available)?.release ?: return true
+        if (!updater.canInstall()) return false
+        app.scope.launch { updater.install(release) }
+        return true
+    }
+
     // ---- Settings ----
 
     fun saveSettings(tvIp: String, denonIp: String, tvMac: String) {

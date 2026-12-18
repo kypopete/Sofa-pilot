@@ -38,6 +38,19 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("pull_down_added", false)
         set(v) = sp.edit().putBoolean("pull_down_added", v).apply()
 
+    var lastUpdateCheck: Long
+        get() = sp.getLong("last_update_check", 0L)
+        set(v) = sp.edit().putLong("last_update_check", v).apply()
+
+    /** Install updates in the background when Android allows it without a tap. */
+    var autoUpdate: Boolean
+        get() = sp.getBoolean("auto_update", true)
+        set(v) = sp.edit().putBoolean("auto_update", v).apply()
+
+    var askedForNotifications: Boolean
+        get() = sp.getBoolean("asked_notifications", false)
+        set(v) = sp.edit().putBoolean("asked_notifications", v).apply()
+
     fun renameScene(from: String, to: String) {
         val edit = sp.edit()
         sp.all.forEach { (key, value) -> if (key.startsWith("widget_") && value == from) edit.putString(key, to) }

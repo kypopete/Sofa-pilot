@@ -19,6 +19,7 @@ class SofaApp : Application() {
     val prefs by lazy { Prefs(this) }
     val tv by lazy { LgTv(this, prefs, scope) }
     val denon by lazy { Denon(prefs, scope) }
+    val updater by lazy { Updater(this) }
 
     /** True while the remote screen is open. */
     @Volatile var screenVisible = false
@@ -27,6 +28,7 @@ class SofaApp : Application() {
         super.onCreate()
         // A tap can't still be running in a fresh process.
         if (status() == TileStatus.Busy) prefs.tileStatus = TileStatus.Unknown.name
+        if (updater.enabled) UpdateWorker.schedule(this)
     }
 
     fun scenes(): List<Scene> = Scene.listFromJson(prefs.scenesJson)
