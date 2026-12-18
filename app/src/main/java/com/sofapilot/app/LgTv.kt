@@ -41,8 +41,9 @@ class LgTv(
     val inputs = MutableStateFlow<List<Item>>(emptyList())
     val apps = MutableStateFlow<List<Item>>(emptyList())
 
-    private var ws: WebSocket? = null
-    private var pointer: WebSocket? = null
+    // Set from OkHttp's threads and read from the UI.
+    @Volatile private var ws: WebSocket? = null
+    @Volatile private var pointer: WebSocket? = null
     private val nextId = AtomicInteger(1)
     private val callbacks = ConcurrentHashMap<String, (JSONObject) -> Unit>()
 
@@ -101,8 +102,9 @@ class LgTv(
     fun whenOn(action: LgTv.() -> Unit) {
         scope.launch(Dispatchers.IO) {
             if (state.value != State.Connected) {
-                wake()
-                val ok = withTimeoutOrNull(30_000) { state.first { it == State.Connected } }
+                val waking = launch { wake() }
+                val ok = withTimeoutOrNull(40_000) { state.first { it == State.Connected } }
+                waking.cancel()
                 if (ok == null) {
                     message.value = "TV didn't come on in time"
                     return@launch
@@ -210,8 +212,14 @@ class LgTv(
                 message.value = "Accept the connection prompt on the TV"
             }
             type == "error" && id == "register_0" -> {
-                state.value = State.Error
-                message.value = "TV refused pairing: ${msg.optString("error")}"
+                if (prefs.lgClientKey.isNotEmpty()) {
+                    // Saved key no longer accepted (TV reset or pairing removed): pair again.
+                    prefs.lgClientKey = ""
+                    reconnect()
+                } else {
+                    state.value = State.Error
+                    message.value = "TV refused pairing: ${msg.optString("error")}"
+                }
             }
             type == "error" -> {
                 callbacks.remove(id)

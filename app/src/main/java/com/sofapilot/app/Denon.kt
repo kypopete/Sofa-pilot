@@ -27,16 +27,17 @@ class Denon(private val prefs: Prefs, private val scope: CoroutineScope) {
     val message = MutableStateFlow("")
 
     private val lock = Mutex()
-    private var socket: Socket? = null
-    private var out: OutputStream? = null
+
+    // Touched by the command coroutine and the reader thread.
+    @Volatile private var socket: Socket? = null
+    @Volatile private var out: OutputStream? = null
 
     fun connect() {
         scope.launch(Dispatchers.IO) { lock.withLock { openLocked() } }
     }
 
-    fun disconnect() {
-        scope.launch(Dispatchers.IO) { lock.withLock { closeLocked() } }
-    }
+    /** Closes right away (safe from any thread); the reader thread notices and exits. */
+    fun disconnect() = closeLocked()
 
     fun send(command: String) {
         scope.launch(Dispatchers.IO) {
