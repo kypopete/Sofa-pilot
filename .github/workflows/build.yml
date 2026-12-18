@@ -3,6 +3,10 @@ name: Build APK
 on:
   push:
     branches: [main]
+    # Don't spend a build on changes that can't affect the APK.
+    paths-ignore:
+      - '**.md'
+      - '.gitignore'
   workflow_dispatch:
 
 jobs:
@@ -17,9 +21,13 @@ jobs:
           java-version: 17
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # The cache cleanup step ran a second Gradle process after every build (~40 s).
+          # This project is tiny, so the cache never needs pruning.
+          cache-cleanup: never
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug
 
       - name: Rename APK
         run: cp app/build/outputs/apk/debug/app-debug.apk SofaPilot.apk
@@ -28,3 +36,4 @@ jobs:
         with:
           name: SofaPilot-apk
           path: SofaPilot.apk
+          compression-level: 0 # an APK is already zipped
