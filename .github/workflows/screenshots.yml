@@ -1,12 +1,15 @@
 name: Screenshots
 
 # Renders the remote screen to a PNG (no phone needed) whenever the app's code changes.
-# Download it from the run's "screenshots" artifact.
+# The PNGs are saved to the "screenshots" branch (viewable on GitHub) and the run's artifact.
 on:
   push:
     branches: [main]
-    paths: ['app/src/**']
+    paths: ['app/src/**', '.github/workflows/screenshots.yml']
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   render:
@@ -29,3 +32,14 @@ jobs:
           path: |
             app/build/screenshots/
             app/build/reports/tests/
+      - name: Save to the screenshots branch
+        run: |
+          mkdir -p /tmp/shots && cp app/build/screenshots/*.png /tmp/shots/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan screenshots-tmp
+          git rm -rq --cached .
+          cp /tmp/shots/*.png .
+          git add -f *.png
+          git commit -qm "Screenshots for ${GITHUB_SHA::7}"
+          git push -qf origin HEAD:screenshots
