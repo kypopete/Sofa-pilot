@@ -12,7 +12,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Renders the main screen with some example state, so the design can be checked without a phone. */
+/** Renders the main screen with some example state, so the design can be checked without a phone.
+ *  Runs on GitHub (Screenshots workflow); the PNG is in the run's "screenshots" download. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h1400dp-xxhdpi")
