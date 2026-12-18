@@ -1,7 +1,11 @@
 name: Screenshots
 
-# Run by hand from the Actions tab: renders the remote screen to a PNG (no phone needed).
+# Renders the remote screen to a PNG (no phone needed) whenever the app's code changes.
+# Download it from the run's "screenshots" artifact.
 on:
+  push:
+    branches: [main]
+    paths: ['app/src/**']
   workflow_dispatch:
 
 jobs:
