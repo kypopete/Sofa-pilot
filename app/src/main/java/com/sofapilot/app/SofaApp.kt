@@ -2,6 +2,7 @@ package com.sofapilot.app
 
 import android.app.Application
 import android.content.Context
+import androidx.work.Configuration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,7 +15,10 @@ import kotlinx.coroutines.launch
  * One TV and one Denon connection for the whole app, shared by the screen and the tiles.
  * Older Denons accept a single control connection, so sharing matters.
  */
-class SofaApp : Application() {
+class SofaApp : Application(), Configuration.Provider {
+    /** Lets background work start even where Android hasn't set it up already (tests). */
+    override val workManagerConfiguration = Configuration.Builder().build()
+
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val prefs by lazy { Prefs(this) }
     val tv by lazy { LgTv(this, prefs, scope) }
