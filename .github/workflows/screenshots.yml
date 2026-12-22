@@ -4,7 +4,7 @@ name: Screenshots
 # The PNGs are saved to the "screenshots" branch (viewable on GitHub) and the run's artifact.
 on:
   push:
-    branches: [main]
+    branches: [main, 'test/**'] # push to test/... to try something without releasing it
     paths: ['app/src/**', '.github/workflows/screenshots.yml']
   workflow_dispatch:
 
@@ -33,6 +33,7 @@ jobs:
             app/build/screenshots/
             app/build/reports/tests/
       - name: Save to the screenshots branch
+        if: github.ref == 'refs/heads/main'
         run: |
           mkdir -p /tmp/shots && cp app/build/screenshots/*.png /tmp/shots/
           git config user.name "github-actions[bot]"

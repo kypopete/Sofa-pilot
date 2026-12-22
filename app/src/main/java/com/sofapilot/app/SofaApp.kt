@@ -59,7 +59,7 @@ class SofaApp : Application() {
 
     suspend fun turnAllOff() = coroutineScope {
         launch {
-            if (tv.connectAndWait()) {
+            if (tv.queryOn() == true) {
                 tv.powerOff()
                 delay(500)
             }

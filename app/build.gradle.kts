@@ -68,6 +68,7 @@ dependencies {
     // Run: ./gradlew :app:testDebugUnitTest --rerun  (PNG lands in app/build/screenshots)
     testImplementation(composeBom)
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0") // pretend TV
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.32.2")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.32.2")

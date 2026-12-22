@@ -51,6 +51,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     private val vm: RemoteViewModel by viewModels()
@@ -109,6 +112,17 @@ fun RemoteScreen(vm: RemoteViewModel) {
         vm.checkForUpdateOnOpen() // once each time the app comes back on screen
     }
 
+    // Keep the TV's status right while the remote is on screen.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(10_000)
+                vm.tv.refresh()
+            }
+        }
+    }
+
     val updateState by vm.updater.state.collectAsState()
     var autoUpdate by remember { mutableStateOf(vm.prefs.autoUpdate) }
     val installUpdate = {
@@ -136,7 +150,7 @@ fun RemoteScreen(vm: RemoteViewModel) {
         StatusWorker.checkSoon(context) // tiles catch up with anything changed in the app
     }
 
-    val tvOn = tvState == LgTv.State.Connected
+    val tvOn by vm.tv.on.collectAsState()
     val anyOn = tvOn || dPower == true
 
     Column(
@@ -158,7 +172,7 @@ fun RemoteScreen(vm: RemoteViewModel) {
                 Text("Sofa Pilot", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     // Dots show power: green = on, grey = off / standby, amber = waiting on you.
-                    val (tvLabel, tvColor) = tvStatus(tvState)
+                    val (tvLabel, tvColor) = tvStatus(tvState, tvOn)
                     StatusDot(tvLabel, tvColor)
                     StatusDot(
                         when {
@@ -384,9 +398,9 @@ fun RemoteScreen(vm: RemoteViewModel) {
 /** Upper end of the volume slider. The +/− speaker buttons can still go higher. */
 private const val MAX_SLIDER_VOLUME = 75f
 
-private fun tvStatus(s: LgTv.State) = when (s) {
-    LgTv.State.Connected -> "TV on" to Palette.Online
-    LgTv.State.WaitingForPairing -> "TV: accept prompt" to Palette.Pending
-    // Connecting is usually the app checking whether a switched-off TV answers.
-    LgTv.State.Connecting, LgTv.State.Disconnected, LgTv.State.Error -> "TV off" to Palette.Offline
+private fun tvStatus(s: LgTv.State, on: Boolean) = when {
+    s == LgTv.State.WaitingForPairing -> "TV: accept prompt" to Palette.Pending
+    on -> "TV on" to Palette.Online
+    // Includes standby, where the TV stays connected but the screen is off.
+    else -> "TV off" to Palette.Offline
 }

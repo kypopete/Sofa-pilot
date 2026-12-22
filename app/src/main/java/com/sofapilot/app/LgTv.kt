@@ -42,7 +42,11 @@ class LgTv(
 
     data class Item(val id: String, val label: String)
 
+    /** The network connection. Not the same as [on]: the TV can stay connected in standby. */
     val state = MutableStateFlow(State.Disconnected)
+
+    /** Is the TV really on (not off, in standby, or shutting down)? */
+    val on = MutableStateFlow(false)
     val message = MutableStateFlow("")
     val inputs = MutableStateFlow<List<Item>>(emptyList())
     val apps = MutableStateFlow<List<Item>>(emptyList())
@@ -98,17 +102,20 @@ class LgTv(
 
     // ---- Commands -------------------------------------------------------------------------
 
-    fun powerOff() = request("ssap://system/turnOff")
+    /** Only sent when the TV is really on: in standby, some TVs treat it as a toggle and wake up. */
+    fun powerOff() {
+        if (on.value) request("ssap://system/turnOff")
+    }
 
     fun powerOn() {
         scope.launch(Dispatchers.IO) { wake() }
     }
 
-    /** Turns the TV on if needed and waits until it's connected. False if it never came on. */
+    /** Turns the TV on if needed and waits until it's really on. False if it never came on. */
     suspend fun ensureOn(timeoutMs: Long = 40_000): Boolean = coroutineScope {
-        if (state.value == State.Connected) return@coroutineScope true
+        if (on.value) return@coroutineScope true
         val waking = launch(Dispatchers.IO) { wake() }
-        val ok = withTimeoutOrNull(timeoutMs) { state.first { it == State.Connected } } != null
+        val ok = withTimeoutOrNull(timeoutMs) { on.first { it } } != null
         waking.cancel()
         if (ok) delay(2000) // let webOS finish starting before switching inputs
         else message.value = "TV didn't come on in time"
@@ -123,25 +130,44 @@ class LgTv(
     }
 
     /**
-     * Is the TV on? Null if it can't be told (no IP set). Checks the control port first so a TV
-     * that's fully off answers quickly, then asks webOS, because with Quick Start+ the TV can
-     * keep its network on in standby.
+     * Is the TV on? Null if it can't be told (no IP set). Being connected isn't enough: with
+     * Quick Start+ the TV keeps its network on in standby, so this asks webOS.
      */
     suspend fun queryOn(): Boolean? {
         val ip = prefs.tvIp
         if (ip.isBlank()) return null
         if (state.value != State.Connected) {
+            // Check the control port first so a TV that's fully off answers quickly.
             val open = withContext(Dispatchers.IO) { portOpen(ip, 3000) || portOpen(ip, 3001) }
             if (!open) return false
             if (!connectAndWait(5000)) return true // answering but not paired: assume on
         }
-        val power = withTimeoutOrNull(2500) {
-            suspendCancellableCoroutine<JSONObject> { cont ->
-                request("ssap://com.webos.service.tvpower/power/getPowerState") { if (cont.isActive) cont.resume(it) }
-            }
-        } ?: return true // older webOS without this call: it answered, so it's on
-        val s = power.optString("state")
-        return s.isEmpty() || s == "Active" || s == "Screen Off"
+        val result = askPower()
+        on.value = result && state.value == State.Connected
+        return result
+    }
+
+    private suspend fun askPower(): Boolean {
+        val power = ask(POWER_STATE) ?: return false // connected but silent: it's gone to sleep
+        isOn(power)?.let { return it }
+        // Older webOS without a power state: something is on screen only when the TV is on.
+        return !ask(FOREGROUND_APP)?.optString("appId").isNullOrEmpty()
+    }
+
+    private suspend fun ask(uri: String): JSONObject? = withTimeoutOrNull(2500) {
+        suspendCancellableCoroutine { cont -> request(uri) { if (cont.isActive) cont.resume(it) } }
+    }
+
+    /**
+     * Called every few seconds while the remote is on screen, so the status is right even when
+     * the TV is switched on or off with its own remote.
+     */
+    suspend fun refresh() {
+        when (state.value) {
+            State.Connected -> queryOn()
+            State.Disconnected -> if (prefs.tvIp.isNotBlank()) connect()
+            else -> Unit
+        }
     }
 
     private fun portOpen(ip: String, port: Int): Boolean = try {
@@ -153,17 +179,21 @@ class LgTv(
 
     private suspend fun wake() {
         val macs = prefs.tvMacs.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        connect() // it may be on, or in standby and still listening
         if (macs.isEmpty()) {
             message.value = "No TV MAC address yet. Connect once while the TV is on, or type it in Settings."
         }
-        for (mac in macs) runCatching { WakeOnLan.send(mac) }
-            .onFailure { message.value = "Wake-on-LAN failed: ${it.message}" }
-        // Give the TV time to boot its network stack, then keep trying to connect.
+        // Keep nudging it: a TV that has only just gone into standby can miss the first one.
         repeat(6) {
+            for (mac in macs) runCatching { WakeOnLan.send(mac) }
+                .onFailure { message.value = "Wake-on-LAN failed: ${it.message}" }
             delay(4000)
-            if (state.value == State.Connected) return
-            // connect() leaves an in-progress connection or pairing prompt alone.
-            connect()
+            if (on.value) return
+            if (state.value == State.Connected) {
+                if (queryOn() == true) return
+            } else {
+                connect() // leaves an in-progress connection or pairing prompt alone
+            }
         }
     }
 
@@ -203,6 +233,8 @@ class LgTv(
                 if (webSocket !== ws) return
                 if (fallback != null && state.value == State.Connecting) {
                     open(fallback, null)
+                } else if (state.value == State.Connected) {
+                    lost() // it was fine and then dropped: the TV has switched off
                 } else {
                     ws = null
                     pointer = null
@@ -218,14 +250,25 @@ class LgTv(
                 }
             }
 
+            // The TV says goodbye as it switches off. (onClosed only follows once we close too.)
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
+                if (webSocket === ws) lost()
+            }
+
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (webSocket !== ws) return
-                ws = null
-                pointer = null
-                state.value = State.Disconnected
+                if (webSocket === ws) lost()
             }
         })
         ws = socket
+    }
+
+    private fun lost() {
+        ws = null
+        pointer = null
+        callbacks.clear()
+        on.value = false
+        state.value = State.Disconnected
     }
 
     private fun register(socket: WebSocket) {
@@ -268,13 +311,23 @@ class LgTv(
             }
             type == "error" -> {
                 // Background queries handle their own failures; only report errors from button presses.
-                if (callbacks.remove(id) == null) message.value = "TV: ${msg.optString("error")}"
+                val callback = callbacks.remove(id)
+                if (callback != null) callback(JSONObject().put("error", msg.optString("error")))
+                else message.value = "TV: ${msg.optString("error")}"
             }
+            id == POWER_SUBSCRIPTION -> isOn(payload)?.let { on.value = it }
             else -> callbacks.remove(id)?.invoke(payload)
         }
     }
 
     private fun afterConnected() {
+        // Get told the moment the TV goes on, off or into standby, and ask where it is now.
+        callbacks[POWER_SUBSCRIPTION] = {} // swallows the error from TVs that don't support this
+        ws?.send(
+            JSONObject().put("type", "subscribe").put("id", POWER_SUBSCRIPTION).put("uri", POWER_STATE).toString(),
+        )
+        scope.launch { queryOn() }
+
         openPointerSocket()
 
         request("ssap://tv/getExternalInputList") { p ->
@@ -321,7 +374,7 @@ class LgTv(
     private fun request(uri: String, payload: JSONObject? = null, onResult: ((JSONObject) -> Unit)? = null) {
         val socket = ws
         if (socket == null || state.value != State.Connected) {
-            message.value = "The TV is off. Tap TV on first."
+            message.value = "The TV is off. Tap Turn TV on first."
             connect()
             return
         }
@@ -338,9 +391,27 @@ class LgTv(
         pointer = null
         ws = null
         callbacks.clear()
+        on.value = false
     }
 
     companion object {
+        private const val POWER_STATE = "ssap://com.webos.service.tvpower/power/getPowerState"
+        private const val FOREGROUND_APP = "ssap://com.webos.applicationManager/getForegroundAppInfo"
+        private const val POWER_SUBSCRIPTION = "power_state"
+
+        private val OFF_STATES = setOf("Power Off", "Suspend", "Active Standby")
+        private val GOING_OFF = listOf("power off", "active standby", "suspend")
+
+        /** Reads webOS's power state reply. Null if this TV doesn't report one. */
+        fun isOn(power: JSONObject): Boolean? {
+            val state = power.optString("state")
+            if (state.isEmpty() || state == "Unknown") return null
+            if (state in OFF_STATES) return false
+            // While shutting down it still says "Active", plus e.g. "Request Power Off".
+            val processing = power.optString("processing").lowercase()
+            return GOING_OFF.none { it in processing }
+        }
+
         val PAD_BUTTONS = mapOf(
             PadKey.Up to "UP", PadKey.Down to "DOWN", PadKey.Left to "LEFT", PadKey.Right to "RIGHT",
             PadKey.Ok to "ENTER", PadKey.TopLeft to "HOME", PadKey.TopRight to "MENU",
